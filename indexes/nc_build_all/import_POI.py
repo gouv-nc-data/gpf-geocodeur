@@ -165,8 +165,8 @@ refil_df = refil_df[reclass]
 
 #################### BDLOC #################
 logger.info("----------- BD LOC -------------")
-logger.info("Conservation des données DITTT uniquement...")
-bdloc_df = bdloc_df[bdloc_df.origine =="DITTT"]
+logger.info("Suppression des données SERAIL (déjà intégrées via REFIL et Atlas)...")
+bdloc_df = bdloc_df[bdloc_df.origine != "SERAIL"]
 
 # logger.info("Géométrie vers X et Y...")
 bdloc_df["X"] = bdloc_df.geometry.x
