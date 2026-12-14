@@ -7,6 +7,8 @@ import express from 'express'
 import morgan from 'morgan'
 
 import logger from '../../../lib/logger.js'
+import {syncIndex, getSyncOptions} from '../../../lib/index-sync.js'
+import {POI_INDEX_PATH, POI_RUNTIME_PATH} from '../util/paths.js'
 
 import {createRouter} from './router.js'
 
@@ -21,6 +23,15 @@ if (process.env.NODE_ENV !== 'production') {
 
 server.get('/ping', (req, res) => {
   res.send('PONG!')
+})
+
+// Copie de l'index publié vers le dossier local du service, avant de l'ouvrir
+await syncIndex({
+  type: 'poi',
+  publishedPath: POI_INDEX_PATH,
+  runtimePath: POI_RUNTIME_PATH,
+  ...getSyncOptions(),
+  logger
 })
 
 server.use('/', await createRouter())

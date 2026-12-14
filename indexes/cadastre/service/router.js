@@ -11,7 +11,7 @@ import {createInstance as createRedisServer} from '../../../lib/addok/redis.js'
 import {createInstance as createLmdbInstance} from '../../../lib/spatial-index/lmdb.js'
 import {batch} from '../../../lib/batch.js'
 
-import {CAD_INDEX_PATH, CAD_INDEX_MDB_PATH, CAD_INDEX_CATEGORIES_PATH, CAD_INDEX_RTREE_PATH} from '../util/paths.js'
+import {CAD_RUNTIME_PATH, CAD_RUNTIME_MDB_PATH, CAD_RUNTIME_CATEGORIES_PATH, CAD_RUNTIME_RTREE_PATH} from '../util/paths.js'
 
 import {search} from './search.js'
 import {reverse} from './reverse.js'
@@ -21,20 +21,20 @@ const ADDOK_REQUEST_TIMEOUT = process.env.ADDOK_REQUEST_TIMEOUT
   : 2000
 
 export async function createRouter() {
-  const db = await createLmdbInstance(CAD_INDEX_MDB_PATH, {
+  const db = await createLmdbInstance(CAD_RUNTIME_MDB_PATH, {
     geometryType: 'Polygon',
     readOnly: true,
     cache: true
   })
-  const rtreeIndex = await createRtree(CAD_INDEX_RTREE_PATH)
-  const redisServer = await createRedisServer(CAD_INDEX_PATH, {crashOnFailure: true})
+  const rtreeIndex = await createRtree(CAD_RUNTIME_RTREE_PATH)
+  const redisServer = await createRedisServer(CAD_RUNTIME_PATH, {crashOnFailure: true})
   const addokCluster = await createCluster({
     addokRedisUrl: ['unix:' + redisServer.socketPath],
     addokConfigModule: path.resolve('./indexes/cadastre/config/addok.conf'),
     requestTimeout: ADDOK_REQUEST_TIMEOUT
   })
 
-  const categories = await readJson(CAD_INDEX_CATEGORIES_PATH)
+  const categories = await readJson(CAD_RUNTIME_CATEGORIES_PATH)
 
   const router = new Router()
 

@@ -12,7 +12,14 @@ import {downloadFile} from '../../../../lib/download.js'
 import {createIndexer} from '../../../../lib/spatial-index/indexer.js'
 import {createImporter} from '../../../../lib/addok/importer.js'
 import {computeDepartements} from '../../../../lib/cli.js'
-import {ADDRESS_DATA_PATH, ADDRESS_INDEX_PATH, ADDRESS_INDEX_MDB_BASE_PATH} from '../../util/paths.js'
+import {prepareBuildDir, releaseIndex} from '../../../../lib/index-release.js'
+import {
+  ADDRESS_DATA_PATH,
+  ADDRESS_INDEX_PATH,
+  ADDRESS_INDEX_FILES,
+  ADDRESS_BUILD_PATH,
+  ADDRESS_BUILD_MDB_BASE_PATH
+} from '../../util/paths.js'
 import {extractFeatures, extractAddokRows} from './extract.js'
 
 const {BAN_ADDOK_URL} = process.env
@@ -41,10 +48,9 @@ if (departements.length === 0) {
   process.exit(1)
 }
 
-/* Étape 1 — récupération de toutes les sources AVANT la moindre écriture dans
- * l'index. createImporter() et createIndexer() suppriment l'index existant :
- * tant qu'une source manque, on ne doit pas les appeler, sinon une simple
- * indisponibilité de la BAN détruit l'index précédent sans rien reconstruire. */
+/* Étape 1 — récupération de toutes les sources avant de lancer la construction.
+ * Depuis T1.1, l'index publié n'est de toute façon remplacé qu'en fin de build
+ * réussi ; ce contrôle préalable évite seulement un build inutile. */
 logger.log(`Downloading BAN sources for ${departements.length} departement(s)`)
 
 const sources = []
@@ -72,19 +78,22 @@ for (const codeDepartement of departements) {
 // problèmes en un seul passage. Mais le moindre échec fait sortir en erreur.
 if (failures.length > 0) {
   logger.error(`Bilan des téléchargements : ${sources.length}/${departements.length} OK — en échec : ${failures.map(({codeDepartement, reason}) => `${codeDepartement} (${reason})`).join(', ')}`)
-  logger.error('Abandon avant modification de l\'index : l\'index adresse précédent est conservé intact')
+  logger.error('Abandon avant construction : l\'index adresse publié est conservé intact')
   process.exit(1)
 }
 
 logger.log(`Bilan des téléchargements : ${sources.length}/${departements.length} OK`)
 
-/* Étape 2 — reconstruction. À partir d'ici l'index précédent est supprimé. */
-logger.log('Rebuilding address index (previous index is dropped from now on)')
-
-const addokImporter = await createImporter(ADDRESS_INDEX_PATH, './indexes/address/config/addok.conf')
-const indexer = await createIndexer(ADDRESS_INDEX_MDB_BASE_PATH, {geometryType: 'Point'})
+/* Étape 2 — construction dans ADDRESS_BUILD_PATH, puis publication dans
+ * ADDRESS_INDEX_PATH uniquement si tout s'est bien passé. */
+logger.log(`Building address index in ${ADDRESS_BUILD_PATH}`)
 
 try {
+  await prepareBuildDir(ADDRESS_BUILD_PATH)
+
+  const addokImporter = await createImporter(ADDRESS_BUILD_PATH, './indexes/address/config/addok.conf')
+  const indexer = await createIndexer(ADDRESS_BUILD_MDB_BASE_PATH, {geometryType: 'Point'})
+
   for (const {codeDepartement, filePath} of sources) {
     logger.log(`Index address data for departement ${codeDepartement}`)
 
@@ -101,11 +110,18 @@ try {
 
   logger.log('Finishing addok importation')
   await addokImporter.finish()
+
+  await releaseIndex({
+    type: 'address',
+    buildPath: ADDRESS_BUILD_PATH,
+    indexPath: ADDRESS_INDEX_PATH,
+    files: ADDRESS_INDEX_FILES,
+    featuresCount: indexer.written,
+    logger
+  })
 } catch (error) {
   logger.error(`Échec de la construction de l'index adresse : ${error.message}`)
-  // Contrairement à un échec de l'étape 1, l'index est ici partiellement écrit :
-  // il faut relancer un build complet avant de redémarrer la sous-API adresse.
-  logger.error('L\'index adresse est incomplet et inutilisable en l\'état : un nouveau build est nécessaire')
+  logger.error(`L'index publié dans ${ADDRESS_INDEX_PATH} est conservé intact ; build partiel laissé dans ${ADDRESS_BUILD_PATH} pour analyse`)
   logger.error(`Sources conservées dans ${ADDRESS_DATA_PATH} pour analyse`)
   process.exit(1)
 }

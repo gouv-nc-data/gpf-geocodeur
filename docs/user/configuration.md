@@ -44,6 +44,21 @@ Pour gagner du temps vous pouvez tout simplement recopier le fichier `.env.sampl
 | `PARCEL_SERVICE_PORT` | Port à utiliser pour le service `parcel` | `3002` |
 | `POI_SERVICE_PORT` | Port à utiliser pour le service `poi` | `3003` |
 | `PORT` | Port à utiliser pour le service (alias) | |
+| `DATA_PATH` | Volume partagé contenant les index publiés (`<type>/index`) | `./data` |
+| `INDEX_LOCAL_PATH` | Dossier local au service où l'index publié est copié et vérifié au démarrage (ex. `emptyDir` Kubernetes). Sans valeur, le service lit directement `<DATA_PATH>/<type>/index` | |
+| `INDEX_SYNC_RETRIES` | Nombre de nouvelles tentatives si l'index publié est absent ou en cours de remplacement | `10` |
+| `INDEX_SYNC_RETRY_DELAY` | Délai entre deux tentatives (ms) | `3000` |
+
+## Construction des index (build)
+
+Chaque index est construit dans `<DATA_PATH>/<type>/build`, validé, signé par un `manifest.json` (version, nombre d'objets, taille et SHA-256 de chaque fichier), puis publié dans `<DATA_PATH>/<type>/index`. En cas d'échec, l'index publié n'est pas modifié et le build partiel est conservé pour analyse.
+
+| Nom de la variable | Description | Valeur par défaut |
+| --- | --- | --- |
+| `DATA_PATH` | Volume partagé : sources (`<type>/data`), build en cours (`<type>/build`) et index publié (`<type>/index`) | `./data` |
+| `INDEX_MIN_FEATURES_RATIO` | Refuse la publication si le nombre d'objets passe sous ce ratio de l'index publié (source tronquée) | `0.8` |
+| `INDEX_FORCE_RELEASE` | `1` pour publier malgré une baisse du nombre d'objets jugée normale | |
+| `BUILD_LOGS_KEEP` | Nombre de journaux de build conservés dans `<STORAGE_FS_DIR>/logs` (`0` : pas de purge) | `30` |
 
 ## Worker (run)
 

@@ -5,8 +5,24 @@ export const DATA_PATH = process.env.DATA_PATH
   ? path.resolve(process.env.DATA_PATH)
   : path.resolve('./data')
 
+// Dossier local au service, où l'index publié est copié au démarrage (cf. lib/index-sync.js)
+const INDEX_LOCAL_PATH = process.env.INDEX_LOCAL_PATH
+  ? path.resolve(process.env.INDEX_LOCAL_PATH)
+  : null
+
 export const ADDRESS_DATA_PATH = path.join(DATA_PATH, 'address', 'data')
+
+// Index publié : dernier build valide, sur le volume partagé
 export const ADDRESS_INDEX_PATH = path.join(DATA_PATH, 'address', 'index')
-export const ADDRESS_INDEX_MDB_PATH = path.join(ADDRESS_INDEX_PATH, 'address.mdb')
-export const ADDRESS_INDEX_MDB_BASE_PATH = path.join(ADDRESS_INDEX_PATH, 'address')
-export const ADDRESS_INDEX_RTREE_PATH = path.join(ADDRESS_INDEX_PATH, 'address.rtree')
+
+// Construction en cours (ETL), publiée dans ADDRESS_INDEX_PATH seulement si succès
+export const ADDRESS_BUILD_PATH = path.join(DATA_PATH, 'address', 'build')
+export const ADDRESS_BUILD_MDB_BASE_PATH = path.join(ADDRESS_BUILD_PATH, 'address')
+
+// Fichiers qui composent un index complet (vérifiés et listés dans le manifest)
+export const ADDRESS_INDEX_FILES = ['address.mdb', 'address.rtree', 'dump.rdb']
+
+// Index lu par le service : copie locale si INDEX_LOCAL_PATH est défini
+export const ADDRESS_RUNTIME_PATH = INDEX_LOCAL_PATH ? path.join(INDEX_LOCAL_PATH, 'address') : ADDRESS_INDEX_PATH
+export const ADDRESS_RUNTIME_MDB_PATH = path.join(ADDRESS_RUNTIME_PATH, 'address.mdb')
+export const ADDRESS_RUNTIME_RTREE_PATH = path.join(ADDRESS_RUNTIME_PATH, 'address.rtree')

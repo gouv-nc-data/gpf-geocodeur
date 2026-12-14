@@ -21,19 +21,16 @@ Il est obligatoire que les données indexées soient déjà disponibles (cf ci-d
 ## Spécificité du build des données NC
 Le build des données se fait via un script python principal indexes/nc_buil_all/index.py qui va lancer la génération des sources (fichiers ndjson au format attendu) puis les commandes yarn de génération des index.
 La variable STORAGE_FS_DIR= /data dans les différentes services du docker compose permet de stocker/partager les données ndjson et les index.
+Les chemins des index ne se configurent pas un par un : côté Node, ils dérivent tous de `DATA_PATH` (`/data` dans l'image Docker), sous la forme `<DATA_PATH>/<type>/{data,build,index}`.
 C'est le service compose buildata (profile build) qui va être chargé de lancer ce build.
 Chaque build écrit son propre journal horodaté (UTC) dans `$STORAGE_FS_DIR/logs/build-<AAAAMMJJTHHMMSSZ>.log`, par exemple `data/logs/build-20261214T234353Z.log`. Seuls les 30 derniers journaux sont conservés (variable `BUILD_LOGS_KEEP`, `0` pour ne rien purger).
 
 Les addresses sont générés via les outils standards de la géoplateforme grâce aux variables d'environnement suivantes :
 - DEPARTEMENTS= 988
 - BAN_ADDOK_URL= https://adresse.data.gouv.fr/data/ban/adresses/latest/addok/adresses-addok-{dep}.ndjson.gz
-- ADDRESS_INDEX_MDB_BASE_PATH= ./data/adresses/mbd_index
-- ADDRESS_INDEX_PATH= ./data/adresses/index
 
 Les points cadastraux sont générés via le script python indexes/nc_build_all/import_cadastre.py (pour générer le cadastre.ndjson) et la commande de génération des indexes standard. Cela nécessite les varaibles d'environnement suivantes :
 - NC_CADASTRE_FEATURE_SERVICE_LAYER= https://services1.arcgis.com/TZcrgU6CIbqWt9Qv/arcgis/rest/services/cadastre_centroide/FeatureServer/0
-- CAD_INDEX_MDB_BASE_PATH= ./data/cadastre/mbd_index
-- CAD_INDEX_PATH= ./data/cadastre/index
 La source est donc l'url de la couche du FeatureService Esri publié dans le cloud esri du gouvernement.
 
 La récupération des couches ArcGIS (`myutils.get_geodf_from_featureservice`) pagine avec un tri sur l'identifiant et le drapeau `exceededTransferLimit`, puis compare le nombre d'entités récupérées au total annoncé par le service : une récupération incomplète fait échouer le build (l'index publié est conservé).
@@ -47,14 +44,28 @@ Les POI sont générés via le script python indexes/nc_build_all/import_POI.py 
   - Url de l'export xlsx de l'atlas SERAIL dans l'opendata du gouvernement NC
 - REFIL_XLSX_URL= https://data.gouv.nc/api/explore/v2.1/catalog/datasets/referentiel-des-immeubles-localises-refil/exports/xlsx
   - Url de l'export xlsx du REFIL SERAIL (référentiel des immeubles) dans l'opendata du gouvernement NC
-- POI_INDEX_MDB_BASE_PATH= ./data/poi/mbd_index
-- POI_INDEX_PATH= ./data/poi/index
 3 sources sont donc utilisées :
 - l'export xlsx du REFIL (immeubles) SERAIL dans l'open data du gouvernement
 - l'export xlsx de l'atlas des  équipement public SERAIL dans l'open data du gouvernement
 - l'url de la couche des POI BDLOC du FeatureService Esri publié dans le cloud esri du gouvernement (pour l'open data Esri du gouv)
 - l'url de la couche des centres de voie BDLOC du FeatureService Esri publié dans le cloud esri du gouvernement (pour l'open data Esri du gouv)
 NB : le script python produit aussi un fichier categories.json, qui permet de fournir la liste des catégories exposée dans le getCapabilities de l'API
+
+## Construction et publication des index
+
+Chaque script `build-index` (address, poi, cadastre) :
+1. construit l'index dans `<DATA_PATH>/<type>/build` (vidé au début de chaque build) ;
+2. vérifie que les fichiers attendus sont présents et non vides, et que le nombre d'objets ne chute pas sous `INDEX_MIN_FEATURES_RATIO` (80 % par défaut) par rapport à l'index publié ;
+3. écrit en dernier `manifest.json` (version, date, nombre d'objets, taille et SHA-256 de chaque fichier) ;
+4. remplace `<DATA_PATH>/<type>/index` par double renommage.
+
+En cas d'échec, le script sort en erreur, l'index publié reste intact et `build/` est conservé pour analyse. Si une baisse du nombre d'objets est normale, relancer avec `INDEX_FORCE_RELEASE=1`.
+
+Côté sous-api, si `INDEX_LOCAL_PATH` est défini, l'index publié est copié au démarrage dans `<INDEX_LOCAL_PATH>/<type>`, vérifié contre le manifest, puis ouvert depuis ce dossier local. Le volume partagé peut alors être monté en lecture seule, et un build qui publie pendant que le service tourne ne touche pas aux fichiers ouverts. La copie n'est pas refaite si la version locale est déjà la bonne. Ce mode est nécessaire sur un volume réseau (Longhorn RWX / NFS), où LMDB n'est pas fiable.
+
+Détails et schémas : [Publication et chargement des index](user/index-publication.md).
+
+Un index construit avant ce mécanisme n'a pas de `manifest.json` : avec `INDEX_LOCAL_PATH`, les sous-api refusent de démarrer tant qu'un nouveau build n'a pas été publié.
 
 # Spécificité des sous-api (adaptations à la NC)
 3 sous api sont utilisées :

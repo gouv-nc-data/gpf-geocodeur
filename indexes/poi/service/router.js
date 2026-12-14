@@ -10,7 +10,7 @@ import {createRtree} from '../../../lib/spatial-index/rtree.js'
 import {createInstance as createLmdbInstance} from '../../../lib/spatial-index/lmdb.js'
 import {batch} from '../../../lib/batch.js'
 
-import {POI_INDEX_PATH, POI_INDEX_MDB_PATH, POI_INDEX_CATEGORIES_PATH, POI_INDEX_RTREE_PATH} from '../util/paths.js'
+import {POI_RUNTIME_PATH, POI_RUNTIME_MDB_PATH, POI_RUNTIME_CATEGORIES_PATH, POI_RUNTIME_RTREE_PATH} from '../util/paths.js'
 
 import {search} from './search.js'
 import {reverse} from './reverse.js'
@@ -20,19 +20,19 @@ const ADDOK_REQUEST_TIMEOUT = process.env.ADDOK_REQUEST_TIMEOUT
   : 2000
 
 export async function createRouter() {
-  const db = await createLmdbInstance(POI_INDEX_MDB_PATH, {
+  const db = await createLmdbInstance(POI_RUNTIME_MDB_PATH, {
     geometryType: 'Polygon',
     readOnly: true,
     cache: true
   })
-  const rtreeIndex = await createRtree(POI_INDEX_RTREE_PATH)
+  const rtreeIndex = await createRtree(POI_RUNTIME_RTREE_PATH)
   const addokCluster = await createCluster({
-    redisDataDir: POI_INDEX_PATH,
+    redisDataDir: POI_RUNTIME_PATH,
     addokConfigModule: path.resolve('./indexes/poi/config/addok.conf'),
     requestTimeout: ADDOK_REQUEST_TIMEOUT
   })
 
-  const categories = await readJson(POI_INDEX_CATEGORIES_PATH)
+  const categories = await readJson(POI_RUNTIME_CATEGORIES_PATH)
 
   const router = new Router()
 
