@@ -22,6 +22,7 @@ Il est obligatoire que les données indexées soient déjà disponibles (cf ci-d
 Le build des données se fait via un script python principal indexes/nc_buil_all/index.py qui va lancer la génération des sources (fichiers ndjson au format attendu) puis les commandes yarn de génération des index.
 La variable STORAGE_FS_DIR= /data dans les différentes services du docker compose permet de stocker/partager les données ndjson et les index.
 C'est le service compose buildata (profile build) qui va être chargé de lancer ce build.
+Chaque build écrit son propre journal horodaté (UTC) dans `$STORAGE_FS_DIR/logs/build-<AAAAMMJJTHHMMSSZ>.log`, par exemple `data/logs/build-20261214T234353Z.log`. Seuls les 30 derniers journaux sont conservés (variable `BUILD_LOGS_KEEP`, `0` pour ne rien purger).
 
 Les addresses sont générés via les outils standards de la géoplateforme grâce aux variables d'environnement suivantes :
 - DEPARTEMENTS= 988
