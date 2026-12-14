@@ -168,9 +168,7 @@ logger.info("----------- BD LOC -------------")
 logger.info("Suppression des données SERAIL (déjà intégrées via REFIL et Atlas)...")
 bdloc_df = bdloc_df[bdloc_df.origine != "SERAIL"]
 
-# logger.info("Géométrie vers X et Y...")
-bdloc_df["X"] = bdloc_df.geometry.x
-bdloc_df["Y"] = bdloc_df.geometry.y
+# X et Y (lon/lat) sont fournis directement par get_geodf_from_featureservice
 
 logger.info("Calcul du code commune (depuis commune)...")
 myutils.df_compute_code_comm(bdloc_df, "commune")
@@ -201,11 +199,8 @@ bdloc_df = bdloc_df[reclass]
 #################### BDLOC #################
 logger.info("----------- BD LOC - centre voie -------------")
 
-# logger.info("Géométrie vers X et Y...")
+# X et Y (lon/lat) sont fournis directement par get_geodf_from_featureservice
 if bdloc_voie_df is not None:
-    bdloc_voie_df["X"] = bdloc_voie_df.geometry.x
-    bdloc_voie_df["Y"] = bdloc_voie_df.geometry.y
-
     logger.info("Calcul du code commune (depuis commune)...")
     myutils.df_compute_code_comm(bdloc_voie_df, "commune")
 

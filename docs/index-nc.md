@@ -35,6 +35,8 @@ Les points cadastraux sont générés via le script python indexes/nc_build_all/
 - CAD_INDEX_PATH= ./data/cadastre/index
 La source est donc l'url de la couche du FeatureService Esri publié dans le cloud esri du gouvernement.
 
+La récupération des couches ArcGIS (`myutils.get_geodf_from_featureservice`) pagine avec un tri sur l'identifiant et le drapeau `exceededTransferLimit`, puis compare le nombre d'entités récupérées au total annoncé par le service : une récupération incomplète fait échouer le build (l'index publié est conservé).
+
 Les POI sont générés via le script python indexes/nc_build_all/import_POI.py (pour générer le poi.ndjson) et la commande de génération des indexes standard. Cela nécessite les varaibles d'environnement suivantes :
 - BDLOC_FEATURE_SERVICE_LAYER= https://services1.arcgis.com/TZcrgU6CIbqWt9Qv/ArcGIS/rest/services/BDLOC/FeatureServer/13
   - Url de la couche des POIs de la BDLOC dans le Feature Service de l'open data du SIG du gouvernement
