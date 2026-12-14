@@ -4,9 +4,17 @@
 #   docker build --target etl   -t geocodeur-etl .    → construction des index (index + pandas, openpyxl, requests)
 # Sans --target, c'est la dernière cible (etl) qui est construite : elle contient tout
 # ce qu'il faut pour lancer n'importe quel service, comme l'ancienne image unique.
+#
+# Les 3 images tournent avec un utilisateur non privilégié (T1.5), uid/gid APP_UID/APP_GID
+# (1000 par défaut, l'utilisateur « node » des images Node). Le code (/app) reste à root,
+# en lecture seule ; seuls /data (volume) et /var/lib/localisation (INDEX_LOCAL_PATH)
+# appartiennent à l'utilisateur. Le volume monté sur /data doit lui être accessible
+# en écriture (chown 1000:1000 sur l'hôte, ou fsGroup sous Kubernetes).
 
 ARG PYTHON_IMAGE=python:3.10-slim
 ARG NODE_IMAGE=node:20-slim
+ARG APP_UID=1000
+ARG APP_GID=1000
 
 # ---------------------------------------------------------------------------
 # Étapes de construction (non publiées)
@@ -25,6 +33,11 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
   && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
   && ln -s /opt/yarn-v*/bin/yarn /usr/local/bin/yarn \
   && node --version && yarn --version
+# Utilisateur d'exécution (même uid que « node » dans l'image api)
+ARG APP_UID
+ARG APP_GID
+RUN groupadd --gid ${APP_GID} geocodeur \
+  && useradd --uid ${APP_UID} --gid ${APP_GID} --create-home --shell /bin/bash geocodeur
 
 # Base de compilation (modules natifs, wheels)
 FROM python-node AS build-base
@@ -75,6 +88,12 @@ ENV NODE_ENV=production \
   PORT=3000
 COPY --from=api-node-deps /app/node_modules ./node_modules
 COPY . .
+ARG APP_UID
+ARG APP_GID
+# /app/uploads : fichiers CSV reçus par /search/csv et /reverse/csv (multer, chemin
+# fixé à ./uploads dans api/router.js)
+RUN mkdir -p /data /app/uploads && chown ${APP_UID}:${APP_GID} /data /app/uploads
+USER ${APP_UID}:${APP_GID}
 EXPOSE 3000
 CMD ["node", "api"]
 
@@ -88,11 +107,24 @@ ENV NODE_ENV=production \
   TMP_PATH=/tmp \
   DATA_PATH=/data \
   PORT=3000 \
-  PATH=/opt/venv/bin:$PATH
+  PATH=/opt/venv/bin:$PATH \
+  PYTHONDONTWRITEBYTECODE=1
 COPY --from=redis /usr/local/bin/redis-server /usr/local/bin/redis-server
 COPY --from=node-deps /app/node_modules ./node_modules
 COPY --from=python-index /opt/venv /opt/venv
 COPY . .
+# Dossiers accessibles en écriture à l'utilisateur :
+# - /var/lib/localisation : copie locale de l'index (INDEX_LOCAL_PATH), où écrivent
+#   aussi redis-server et LMDB ;
+# - /app/pids : sockets des redis-server d'addok, chemin fixé à ./pids
+#   (lib/addok/redis.js et addok-cluster, non configurable) ;
+# - /app/uploads : pour pouvoir lancer aussi l'API depuis cette image (etl en hérite,
+#   et c'est la seule image publiée tant que la CI n'en pousse pas 3, T1.4.e).
+ARG APP_UID
+ARG APP_GID
+RUN mkdir -p /data /var/lib/localisation /app/pids /app/uploads \
+  && chown ${APP_UID}:${APP_GID} /data /var/lib/localisation /app/pids /app/uploads
+USER ${APP_UID}:${APP_GID}
 EXPOSE 3000
 
 # ---------------------------------------------------------------------------

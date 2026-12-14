@@ -30,6 +30,27 @@ Le `Dockerfile` produit 3 images à partir des mêmes sources (`docker build --t
 
 Sans `--target`, c'est `etl` qui est construite : elle contient tout ce qu'il faut pour lancer n'importe quel service, ce qui permet à `docker-compose-app.yaml` et `docker-compose-job.yaml` de continuer à utiliser une seule image. Pour profiter des images allégées, construire et pousser les 3 cibles, puis faire pointer l'API sur `api`, les services d'index sur `index` et `builddata` sur `etl`.
 
+### Utilisateur non privilégié
+
+Les 3 images tournent avec l'uid/gid `1000` (utilisateur `node` dans `api`, `geocodeur` dans `index` et `etl`), modifiable au build avec `--build-arg APP_UID=… --build-arg APP_GID=…`. Le code (`/app`) appartient à root et n'est pas modifiable ; seuls ces dossiers sont accessibles en écriture :
+
+| Dossier | Image | Usage |
+|---|---|---|
+| `/data` (volume) | toutes | sources, index, journaux de build (ETL), fichiers du batch asynchrone (API, worker) |
+| `/var/lib/localisation` | `index`, `etl` | copie locale de l'index (`INDEX_LOCAL_PATH`), avec redis-server et LMDB |
+| `/app/pids` | `index`, `etl` | sockets des redis-server d'addok (chemin `./pids` fixé dans le code et dans `addok-cluster`) |
+| `/app/uploads` | toutes | CSV reçus par `/search/csv` et `/reverse/csv` (chemin `./uploads` fixé dans `api/router.js`) |
+| `/tmp` | toutes | fichiers temporaires (`TMP_PATH`) |
+
+**Migration d'un volume existant** : les fichiers écrits par les anciennes images appartiennent à root, et l'ETL ne peut plus les remplacer (`PermissionError` sur `/data/logs/…`). À faire une seule fois, avant le premier lancement des nouvelles images :
+
+```bash
+sudo chown -R 1000:1000 /opt/docker_dtsi/app/localisation-update-etl/data   # serveur
+docker run --rm -u 0 -v ./data:/data --entrypoint chown <image etl> -R 1000:1000 /data   # poste local (Docker Desktop)
+```
+
+Sous Kubernetes (T1.7) : `securityContext` avec `runAsNonRoot: true`, `runAsUser: 1000`, `runAsGroup: 1000` et `fsGroup: 1000`, ce qui donne les droits sur le volume sans `chown`. Avec `readOnlyRootFilesystem: true`, monter un `emptyDir` sur `/tmp`, `/var/lib/localisation`, `/app/pids` et `/app/uploads`.
+
 La variable STORAGE_FS_DIR= /data dans les différentes services du docker compose permet de stocker/partager les données ndjson et les index.
 Les chemins des index ne se configurent pas un par un : côté Node, ils dérivent tous de `DATA_PATH` (`/data` dans l'image Docker), sous la forme `<DATA_PATH>/<type>/{data,build,index}`.
 C'est le service compose buildata (profile build) qui va être chargé de lancer ce build.
