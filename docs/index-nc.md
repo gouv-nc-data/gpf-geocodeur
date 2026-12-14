@@ -20,6 +20,16 @@ Il est obligatoire que les données indexées soient déjà disponibles (cf ci-d
 
 ## Spécificité du build des données NC
 Le build des données se fait via un script python principal indexes/nc_buil_all/index.py qui va lancer la génération des sources (fichiers ndjson au format attendu) puis les commandes yarn de génération des index.
+Le `Dockerfile` produit 3 images à partir des mêmes sources (`docker build --target …`) :
+
+| Cible | Contenu | Services |
+|---|---|---|
+| `api` | Node seul (`node:20-slim`) | API publique, worker batch |
+| `index` | Node + addok + `redis-server` (`python:3.10-slim`) | `address`, `poi`, `cadastre` |
+| `etl` (cible par défaut) | `index` + pandas, openpyxl, requests | `builddata` (construction des index) |
+
+Sans `--target`, c'est `etl` qui est construite : elle contient tout ce qu'il faut pour lancer n'importe quel service, ce qui permet à `docker-compose-app.yaml` et `docker-compose-job.yaml` de continuer à utiliser une seule image. Pour profiter des images allégées, construire et pousser les 3 cibles, puis faire pointer l'API sur `api`, les services d'index sur `index` et `builddata` sur `etl`.
+
 La variable STORAGE_FS_DIR= /data dans les différentes services du docker compose permet de stocker/partager les données ndjson et les index.
 Les chemins des index ne se configurent pas un par un : côté Node, ils dérivent tous de `DATA_PATH` (`/data` dans l'image Docker), sous la forme `<DATA_PATH>/<type>/{data,build,index}`.
 C'est le service compose buildata (profile build) qui va être chargé de lancer ce build.

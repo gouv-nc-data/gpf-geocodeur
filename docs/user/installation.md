@@ -55,6 +55,8 @@ Placez-vous ensuite dans ce répertoire.
 pip install -r requirements.txt
 ```
 
+`requirements.txt` installe tout. Pour un environnement minimal : `requirements-index.txt` (addok seul, pour servir les index) ou `requirements-etl.txt` (addok + pandas, openpyxl, requests, pour construire les index NC).
+
 ## Installer les dépendances Node.js
 
 ```bash

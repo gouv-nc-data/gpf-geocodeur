@@ -1,0 +1,5 @@
+# Dépendances Python de l'ETL (image "etl") : addok + traitement des sources NC
+-r requirements-index.txt
+pandas
+requests
+openpyxl

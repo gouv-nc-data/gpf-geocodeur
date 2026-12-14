@@ -55,7 +55,6 @@
     "fast-glob": "^3.3.2",
     "flatbush": "^4.4.0",
     "flexsearch": "^0.7.31",
-    "gdal-async": "^3.9.0",
     "geobuf": "^3.0.2",
     "global-agent": "^3.0.0",
     "got": "^14.4.1",
@@ -86,6 +85,9 @@
     "proj4": "^2.15.0",
     "pumpify": "^2.0.1",
     "tar-fs": "^3.0.6"
+  },
+  "optionalDependencies": {
+    "gdal-async": "^3.9.0"
   },
   "devDependencies": {
     "ava": "^6.1.3",
