@@ -30,7 +30,23 @@ Le `Dockerfile` produit 3 images à partir des mêmes sources (`docker build --t
 
 Version de Node : 24 LTS. Node 26 n'est pas retenu : `jsonwebtoken` (batch asynchrone, chargé au démarrage de l'API) dépend de `buffer-equal-constant-time`, qui utilise `SlowBuffer`, retiré de Node 26 ; l'API ne démarre pas.
 
-Sans `--target`, c'est `etl` qui est construite : elle contient tout ce qu'il faut pour lancer n'importe quel service, ce qui permet à `docker-compose-app.yaml` et `docker-compose-job.yaml` de continuer à utiliser une seule image. Pour profiter des images allégées, construire et pousser les 3 cibles, puis faire pointer l'API sur `api`, les services d'index sur `index` et `builddata` sur `etl`.
+Sans `--target`, c'est `etl` qui est construite : elle contient tout ce qu'il faut pour lancer n'importe quel service.
+
+La CI (`.github/workflows/build-push-images.yml`) construit et publie les 3 cibles dans le même paquet `ghcr.io/gouv-nc-data/gpf-geocodeur`, distinguées par un préfixe de tag :
+
+| Cible | Image | Services (`docker-compose-app.yaml`, `docker-compose-job.yaml`) |
+|---|---|---|
+| `etl` | `gpf-geocodeur:<tag>` (nom historique) | `builddata` |
+| `index` | `gpf-geocodeur:index-<tag>` | `address`, `poi`, `cadastre` |
+| `api` | `gpf-geocodeur:api-<tag>` | `main` |
+
+Tags :
+
+- push sur `main` : `latest` et le SHA complet du commit (`latest`, `index-latest`, `api-latest`, `<sha>`, `index-<sha>`, `api-<sha>`) ;
+- lancement manuel du workflow sur une branche (onglet Actions, « Run workflow ») : le nom de la branche (caractères hors `A-Za-z0-9._-` remplacés par `-`) et le SHA. `latest` n'est jamais poussé depuis une branche. Pour tester une branche en qualif, faire pointer les compose sur ces tags, puis les remettre sur `latest` / `index-latest` / `api-latest` après la fusion ;
+- production (`.github/workflows/build-push-prod.yml`, lancement manuel) : pose `stable`, `index-stable` et `api-stable` sur les images d'un même commit (`commit_sha` = SHA complet, ou `latest` par défaut). Les 3 images sont récupérées avant de poser le moindre tag : s'il en manque une, aucune n'est promue.
+
+GitHub ne propose « Run workflow » que pour un workflow déjà présent avec `workflow_dispatch` sur la branche par défaut.
 
 ### Utilisateur non privilégié
 

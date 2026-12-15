@@ -123,8 +123,8 @@ COPY . .
 #   aussi redis-server et LMDB ;
 # - /app/pids : sockets des redis-server d'addok, chemin fixé à ./pids
 #   (lib/addok/redis.js et addok-cluster, non configurable) ;
-# - /app/uploads : pour pouvoir lancer aussi l'API depuis cette image (etl en hérite,
-#   et c'est la seule image publiée tant que la CI n'en pousse pas 3, T1.4.e).
+# - /app/uploads : pour pouvoir lancer aussi l'API depuis cette image (etl en hérite),
+#   par exemple avec une image construite sans --target.
 ARG APP_UID
 ARG APP_GID
 RUN mkdir -p /data /var/lib/localisation /app/pids /app/uploads \

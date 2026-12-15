@@ -1,5 +1,22 @@
 name: "Build and Push Docker on Github"
 
+# Construit et publie les 3 images du Dockerfile multi-cibles (T1.4.e), dans le même
+# paquet ghcr.io/<dépôt>, distinguées par un préfixe de tag :
+#
+#   cible  | image                 | services
+#   etl    | <dépôt>:<tag>         | builddata (image historique, nom inchangé)
+#   index  | <dépôt>:index-<tag>   | address, poi, cadastre
+#   api    | <dépôt>:api-<tag>     | main (API publique), worker batch
+#
+# Tags produits pour chaque image :
+#   - push sur main    : latest et <sha complet du commit>
+#   - lancement manuel : <nom de la branche> et <sha complet du commit>
+#     (latest n'est jamais poussé depuis une autre branche que main)
+#
+# Remplace l'appel au workflow commun gouv-nc-data/github-workflows
+# build-push-on-github.yml, qui ne construit que la cible par défaut (etl) et ne pose
+# que le tag latest.
+
 on:
   push:
     branches:
@@ -7,15 +24,92 @@ on:
     paths-ignore:
       - 'README.md'
       - 'LICENSE'
+  # Construction d'une branche à la demande, pour la tester en qualif avant fusion
+  workflow_dispatch:
 
 permissions:
   packages: write
   contents: read
-  id-token: write
-  checks: write
-  pull-requests: write
+
+concurrency:
+  group: build-push-images-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  build-push-gcp:
-    uses: gouv-nc-data/github-workflows/.github/workflows/build-push-on-github.yml@main
+  build-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to ghcr
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Labels OCI (source, révision, date…), comme le workflow commun
+      - name: Extract metadata (labels) for Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+
+      - name: Compute tags
+        id: tags
+        shell: bash
+        run: |
+          image="${REGISTRY}/${IMAGE_NAME,,}"
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            ref_tag="latest"
+          else
+            # Nom de branche réduit aux caractères autorisés dans un tag Docker
+            ref_tag="$(printf '%s' "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9._-' '-' | cut -c1-100)"
+          fi
+          for target in etl index api; do
+            if [ "$target" = "etl" ]; then prefix=""; else prefix="${target}-"; fi
+            echo "${target}=${image}:${prefix}${ref_tag},${image}:${prefix}${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          done
+          cat "$GITHUB_OUTPUT"
+
+      # Les 3 cibles sont construites l'une après l'autre avec le même builder : les étapes
+      # communes (python-node, build-base, node-deps…) ne sont construites qu'une fois.
+      - name: Build and push etl
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: etl
+          push: true
+          tags: ${{ steps.tags.outputs.etl }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=etl
+          cache-to: type=gha,scope=etl,mode=max
+
+      - name: Build and push index
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: index
+          push: true
+          tags: ${{ steps.tags.outputs.index }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=etl
+
+      - name: Build and push api
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: api
+          push: true
+          tags: ${{ steps.tags.outputs.api }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
