@@ -24,9 +24,11 @@ Le `Dockerfile` produit 3 images à partir des mêmes sources (`docker build --t
 
 | Cible | Contenu | Services |
 |---|---|---|
-| `api` | Node seul (`node:20-slim`) | API publique, worker batch |
+| `api` | Node seul (`node:24-slim`) | API publique, worker batch |
 | `index` | Node + addok + `redis-server` (`python:3.10-slim`) | `address`, `poi`, `cadastre` |
 | `etl` (cible par défaut) | `index` + pandas, openpyxl, requests | `builddata` (construction des index) |
+
+Version de Node : 24 LTS. Node 26 n'est pas retenu : `jsonwebtoken` (batch asynchrone, chargé au démarrage de l'API) dépend de `buffer-equal-constant-time`, qui utilise `SlowBuffer`, retiré de Node 26 ; l'API ne démarre pas.
 
 Sans `--target`, c'est `etl` qui est construite : elle contient tout ce qu'il faut pour lancer n'importe quel service, ce qui permet à `docker-compose-app.yaml` et `docker-compose-job.yaml` de continuer à utiliser une seule image. Pour profiter des images allégées, construire et pousser les 3 cibles, puis faire pointer l'API sur `api`, les services d'index sur `index` et `builddata` sur `etl`.
 

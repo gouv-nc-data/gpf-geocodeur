@@ -12,7 +12,7 @@
 # en écriture (chown 1000:1000 sur l'hôte, ou fsGroup sous Kubernetes).
 
 ARG PYTHON_IMAGE=python:3.10-slim
-ARG NODE_IMAGE=node:20-slim
+ARG NODE_IMAGE=node:24-slim
 ARG APP_UID=1000
 ARG APP_GID=1000
 
@@ -47,10 +47,15 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 # node_modules de production pour les images index et etl.
-# gdal-async (≈ 250 Mo) ne sert qu'aux chaînes BD TOPO et parcel, inutilisées en NC.
+# --ignore-scripts : seuls gdal-async, lmdb et msgpackr-extract ont un script
+# d'installation. lmdb et msgpackr-extract chargent leurs binaires N-API précompilés
+# (paquets @lmdb/*, @msgpackr-extract/*) sans ce script ; gdal-async (≈ 250 Mo, sans
+# binaire précompilé pour les Node récents, donc recompilé depuis les sources) ne sert qu'aux
+# chaînes BD TOPO et parcel, inutilisées en NC, et est supprimé.
+# Ne pas utiliser --ignore-optional : il retirerait aussi ces binaires précompilés.
 FROM build-base AS node-deps
 COPY package.json yarn.lock ./
-RUN yarn install --prod --frozen-lockfile \
+RUN yarn install --prod --frozen-lockfile --ignore-scripts \
   && rm -rf node_modules/gdal-async \
   && yarn cache clean
 
@@ -73,7 +78,7 @@ FROM redis:7.0 AS redis
 FROM ${NODE_IMAGE} AS api-node-deps
 WORKDIR /app
 COPY package.json yarn.lock ./
-RUN yarn install --prod --frozen-lockfile \
+RUN yarn install --prod --frozen-lockfile --ignore-scripts \
   && rm -rf node_modules/gdal-async \
   && yarn cache clean
 
