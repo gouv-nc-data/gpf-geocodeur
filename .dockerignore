@@ -14,3 +14,9 @@ chart
 docs
 tests
 __tests__
+.claude
+.vscode
+**/__pycache__
+indexes/nc_build_all/*.ndjson
+indexes/nc_build_all/categories.json
+indexes/nc_build_all/tmp_*

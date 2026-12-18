@@ -7,6 +7,7 @@ Le but est ici de préparer toutes les données pour les services
 import os
 import logging
 import sys
+from datetime import datetime, timezone
 
 CWD = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.realpath(os.path.join(CWD, "..", ".."))
@@ -20,10 +21,12 @@ logger.setLevel(logging.DEBUG)  # Niveau global du logger
 # Créer un gestionnaire pour la console
 console_handler = logging.StreamHandler(sys.stdout)
 console_handler.setLevel(logging.DEBUG)  # Niveau pour la console
-# Créer un gestionnaire pour un fichier
-if not os.path.isdir(DATA_FOLDER):
-    os.makedirs(DATA_FOLDER)
-file_handler = logging.FileHandler(os.path.join(DATA_FOLDER, 'build.log'))
+# Créer un gestionnaire pour un fichier : un fichier horodaté par build dans <DATA_FOLDER>/logs
+LOGS_FOLDER = os.path.join(DATA_FOLDER, 'logs')
+os.makedirs(LOGS_FOLDER, exist_ok=True)
+BUILD_STARTED_AT = datetime.now(timezone.utc)
+LOG_FILE = os.path.join(LOGS_FOLDER, f"build-{BUILD_STARTED_AT.strftime('%Y%m%dT%H%M%SZ')}.log")
+file_handler = logging.FileHandler(LOG_FILE, encoding='utf-8')
 file_handler.setLevel(logging.DEBUG)  # Enregistrer uniquement les niveaux INFO et supérieurs
 
 # Créer un formateur et l'ajouter au gestionnaire
@@ -33,6 +36,30 @@ file_handler.setFormatter(formatter)
 # Ajouter le gestionnaire au logger
 logger.addHandler(console_handler)
 logger.addHandler(file_handler)
+logger.info(f"Journal du build : {LOG_FILE}")
+
+# Nombre de journaux de build conservés (le journal en cours compris)
+BUILD_LOGS_KEEP = int(os.environ.get("BUILD_LOGS_KEEP", "30"))
+
+
+def purge_build_logs(logs_folder, keep):
+    """Supprime les journaux de build les plus anciens pour n'en garder que `keep`.
+    Les noms horodatés (build-AAAAMMJJTHHMMSSZ.log) se trient chronologiquement."""
+    logs = sorted(
+        name for name in os.listdir(logs_folder)
+        if name.startswith("build-") and name.endswith(".log")
+    )
+    to_delete = logs[:-keep] if keep > 0 else []
+    for name in to_delete:
+        try:
+            os.remove(os.path.join(logs_folder, name))
+        except OSError as e:
+            logger.warning(f"Impossible de supprimer l'ancien journal {name} : {e}")
+    if to_delete:
+        logger.info(f"Purge des journaux : {len(to_delete)} supprimé(s), {min(len(logs), keep)} conservé(s)")
+
+
+purge_build_logs(LOGS_FOLDER, BUILD_LOGS_KEEP)
 
 
 def execute_command(cmd, cwd=None):

@@ -1,7 +1,8 @@
 name: localisation
 services:
   main:
-    image: docker-registry.ref.gnc/gouv-nc-data/gpf-geocodeur:latest
+    # Image api (Node seul) ; index et etl : cf. Dockerfile
+    image: docker-registry.ref.gnc/gouv-nc-data/gpf-geocodeur:api-latest
     command: yarn api:start
     ports:
       - "${PORT_3000}:3000"
@@ -24,15 +25,15 @@ services:
     labels:
       - logweb.dtsi_access=ETUDE
   address:
-    image: docker-registry.ref.gnc/gouv-nc-data/gpf-geocodeur:latest
+    image: docker-registry.ref.gnc/gouv-nc-data/gpf-geocodeur:index-latest
     command: bash -c "yarn address:start"
     environment:
-      ADDRESS_INDEX_MDB_BASE_PATH: /data/adresses/mbd_index
-      ADDRESS_INDEX_PATH: /data/adresses/index
       STORAGE_FS_DIR: /data
+      # Copie locale de l'index publié, ouverte par le service (cf. lib/index-sync.js)
+      INDEX_LOCAL_PATH: /var/lib/localisation
       MAGIC_TOKEN: "12345"
     volumes:
-      - /opt/docker_dtsi/app/localisation-update-etl/data:/data
+      - /opt/docker_dtsi/app/localisation-update-etl/data:/data:ro
     deploy:
       resources:
         limits:
@@ -42,15 +43,15 @@ services:
       - logweb.dtsi_access=ETUDE
 
   poi:
-    image: docker-registry.ref.gnc/gouv-nc-data/gpf-geocodeur:latest
+    image: docker-registry.ref.gnc/gouv-nc-data/gpf-geocodeur:index-latest
     command: bash -c "yarn poi:start"
     environment:
-      POI_INDEX_MDB_BASE_PATH: /data/poi/mbd_index
-      POI_INDEX_PATH: /data/poi/index
       STORAGE_FS_DIR: /data
+      # Copie locale de l'index publié, ouverte par le service (cf. lib/index-sync.js)
+      INDEX_LOCAL_PATH: /var/lib/localisation
       MAGIC_TOKEN: "12345"
     volumes:
-      - /opt/docker_dtsi/app/localisation-update-etl/data:/data
+      - /opt/docker_dtsi/app/localisation-update-etl/data:/data:ro
     deploy:
       resources:
         limits:
@@ -60,15 +61,15 @@ services:
       - logweb.dtsi_access=ETUDE
 
   cadastre:
-    image: docker-registry.ref.gnc/gouv-nc-data/gpf-geocodeur:latest
+    image: docker-registry.ref.gnc/gouv-nc-data/gpf-geocodeur:index-latest
     command: bash -c "yarn cadastre:start"
     environment:
-      CAD_INDEX_MDB_BASE_PATH: /data/cadastre/mbd_index
-      CAD_INDEX_PATH: /data/cadastre/index
       STORAGE_FS_DIR: /data
+      # Copie locale de l'index publié, ouverte par le service (cf. lib/index-sync.js)
+      INDEX_LOCAL_PATH: /var/lib/localisation
       MAGIC_TOKEN: "12345"
     volumes:
-      - /opt/docker_dtsi/app/localisation-update-etl/data:/data
+      - /opt/docker_dtsi/app/localisation-update-etl/data:/data:ro
     deploy:
       resources:
         limits:

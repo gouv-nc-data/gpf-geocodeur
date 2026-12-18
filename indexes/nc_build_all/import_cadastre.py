@@ -44,12 +44,10 @@ renommage_champs = {
 }
 
 logger.info("Téléchargement du cadastre (centroides) et import en geodataframe...")
-parcelles_df = myutils.get_geodf_from_featureservice(cadastre_fs_url, limit=500)
+# Taille de page = maxRecordCount du serveur (2000 actuellement)
+parcelles_df = myutils.get_geodf_from_featureservice(cadastre_fs_url)
 
-logger.info("Géométrie vers X et Y...")
-# récupérer x, y dans des champs
-parcelles_df["X"] = parcelles_df.geometry.x
-parcelles_df["Y"] = parcelles_df.geometry.y
+# X et Y (lon/lat) sont fournis directement par get_geodf_from_featureservice
 
 # Calcul code_comm depuis commune (libelle)
 logger.info("Calcul du code commune...")

@@ -1,10 +1,18 @@
 name: Tag Stable Image for production
 
+# Pose le tag stable sur les 3 images (etl, index, api) construites par
+# build-push-images.yml pour un même commit :
+#   <dépôt>:<commit_sha>        -> <dépôt>:stable
+#   <dépôt>:index-<commit_sha>  -> <dépôt>:index-stable
+#   <dépôt>:api-<commit_sha>    -> <dépôt>:api-stable
+# commit_sha : SHA complet d'un commit construit sur main, ou « latest » (par défaut)
+# pour la dernière construction de main.
+
 on:
   workflow_dispatch:
     inputs:
       commit_sha:
-        description: "Commit SHA à utiliser (optionnel, par défaut latest)"
+        description: "SHA complet du commit à passer en stable (optionnel, par défaut latest)"
         required: false
         default: "latest"
 env:
@@ -31,9 +39,20 @@ jobs:
             password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Pull tag push img
+        shell: bash
+        env:
+          # Passée par l'environnement, et non interpolée dans le script
+          COMMIT_SHA: ${{ github.event.inputs.commit_sha }}
         run: |
-          IMAGE_NAME="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
-          COMMIT_SHA="${{ github.event.inputs.commit_sha }}"
-          docker pull "$IMAGE_NAME:$COMMIT_SHA"
-          docker tag "$IMAGE_NAME:$COMMIT_SHA" "$IMAGE_NAME:stable"
-          docker push "$IMAGE_NAME:stable"
+          set -euo pipefail
+          image="${REGISTRY}/${IMAGE_NAME,,}"
+          prefixes=("" "index-" "api-")
+          # Les 3 images sont récupérées avant de poser le moindre tag stable :
+          # s'il en manque une, aucune n'est promue (pas de versions mélangées en prod)
+          for prefix in "${prefixes[@]}"; do
+            docker pull "${image}:${prefix}${COMMIT_SHA}"
+          done
+          for prefix in "${prefixes[@]}"; do
+            docker tag "${image}:${prefix}${COMMIT_SHA}" "${image}:${prefix}stable"
+            docker push "${image}:${prefix}stable"
+          done
