@@ -1,7 +1,2 @@
-addok==1.1.1
-addok-france==1.1.3
-addok-fr==1.0.1
-pandas
-geopandas
-requests
-openpyxl
+# Environnement complet (développement local) : voir requirements-index.txt et requirements-etl.txt
+-r requirements-etl.txt

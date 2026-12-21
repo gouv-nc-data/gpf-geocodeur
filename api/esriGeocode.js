@@ -842,10 +842,23 @@ export const getOutSr = (query) => {
 export const getSuggestsParamsInEsriGeocode = (query) => {
   return extractSingleParams(query, AUTOCOMPLETE_PARAMS);
 };
+
+// Libellé affiché par les clients Esri (champ `address`).
+// Les adresses ont déjà un `label` qui contient la commune ; les POI et le cadastre n'en ont pas :
+// on y ajoute la commune (« Trara, PAITA »), comme le fait `suggest`, sauf si le nom la contient déjà.
+export const getEsriDisplayLabel = (properties) => {
+  if (properties.label) return properties.label;
+  const name = properties.name;
+  const city = properties.city;
+  if (!name) return city || null;
+  if (!city || name.toUpperCase().includes(city.toUpperCase())) return name;
+  return `${name}, ${city}`;
+};
+
 const _properties2CandidateAttributes = (properties) => {
   return {
     id: properties.id,
-    label: properties.label || properties.name,
+    label: getEsriDisplayLabel(properties),
     name: properties.toponym || properties.name,
     index: properties._type,
     type: properties.type || properties.category,
@@ -864,7 +877,7 @@ const _properties2CandidateAttributes = (properties) => {
 const _properties2ReverseAttributes = (properties) => {
   return {
     id: properties.id,
-    label: properties.label || properties.name,
+    label: getEsriDisplayLabel(properties),
     name: properties.toponym || properties.name,
     index: properties._type,
     type: properties.type || properties.category,
@@ -898,9 +911,10 @@ const _feature2Location = (feature, outWkid, includeSr) => {
 
 const _feature2Candidate = (feature, outWkid) => {
   let point = _feature2Location(feature, outWkid, false);
-  const extent_const = (outWkid && outWkid == 4326) ?  0.0001 : 100;
+  // Sans outSR, la sortie est en WGS84 (degrés) : marge en degrés, sinon en mètres
+  const extent_const = (!outWkid || outWkid == 4326) ?  0.0001 : 100;
   return {
-    address: feature.properties.label || feature.properties.name,
+    address: getEsriDisplayLabel(feature.properties),
     location: point,
     score: feature.properties.score || feature.properties._score,
     attributes: _properties2CandidateAttributes(feature.properties),

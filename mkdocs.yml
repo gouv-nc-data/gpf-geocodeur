@@ -9,6 +9,7 @@ nav:
     - Production des index thématiques: 
         - Sur la géoplateforme : user/gpf-indexation.md
         - Sur un autre environnement : user/indexation.md
+    - Publication et chargement des index : user/index-publication.md
     - Génération des POI: user/poi.md
     - Démarrage du service: user/service.md
 theme: 

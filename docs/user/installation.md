@@ -10,7 +10,7 @@ L'utilisation du géocodeur sous Windows n'a pas été testée. L'utilisation de
 
 Pour faire fonctionner le géocodeur vous devez disposer des logiciels suivants installés :
 
-- [Node.js](https://nodejs.org) LTS 20.9+
+- [Node.js](https://nodejs.org) 24 LTS
 - [Yarn Classic](https://classic.yarnpkg.com)
 - [Python](https://www.python.org) 3.10
 - [Redis](https://redis.io) 7.x
@@ -54,6 +54,8 @@ Placez-vous ensuite dans ce répertoire.
 ```bash
 pip install -r requirements.txt
 ```
+
+`requirements.txt` installe tout. Pour un environnement minimal : `requirements-index.txt` (addok seul, pour servir les index) ou `requirements-etl.txt` (addok + pandas, openpyxl, requests, pour construire les index NC).
 
 ## Installer les dépendances Node.js
 

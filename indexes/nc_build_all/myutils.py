@@ -1,9 +1,10 @@
 # coding: utf-8
 
-import geopandas as gpd
 import pandas as pd
 import requests
 import os
+import time
+import logging
 
 CWD = os.path.dirname(os.path.realpath(__file__))
 
@@ -43,43 +44,152 @@ COMMUNES = [line.split("\t") for line in """98801	BELEP
 98833	KOUAOUA""".split("\n")]
 
 
+logger = logging.getLogger('ncadresse')
+
+FEATURESERVICE_TIMEOUT = 120  # secondes par requête
+FEATURESERVICE_RETRIES = 3    # nouvelles tentatives par requête en cas d'erreur transitoire
+FEATURESERVICE_RETRY_DELAY = 5  # secondes, doublé à chaque tentative
+MIN_PAGE_SIZE = 100  # taille de page minimale lors du repli après échec
+
+
+class FeatureServiceError(Exception):
+    pass
+
+
+def _arcgis_get(url, params):
+    """GET sur un service ArcGIS, avec nouvelles tentatives sur les erreurs transitoires.
+    ArcGIS peut répondre HTTP 200 avec un objet {"error": ...} : c'est traité comme une erreur."""
+    last_error = None
+    for attempt in range(FEATURESERVICE_RETRIES + 1):
+        if attempt > 0:
+            delay = FEATURESERVICE_RETRY_DELAY * 2 ** (attempt - 1)
+            logger.warning(f"Nouvelle tentative {attempt}/{FEATURESERVICE_RETRIES} dans {delay} s : {last_error}")
+            time.sleep(delay)
+        try:
+            response = requests.get(url, params=params, timeout=FEATURESERVICE_TIMEOUT)
+        except requests.RequestException as e:
+            last_error = f"{url} : {e}"
+            continue
+        if response.status_code >= 500 or response.status_code == 429:
+            last_error = f"{url} : HTTP {response.status_code}"
+            continue
+        if response.status_code != 200:
+            raise FeatureServiceError(f"{url} : HTTP {response.status_code}")
+        try:
+            data = response.json()
+        except ValueError:
+            last_error = f"{url} : réponse non JSON"
+            continue
+        if "error" in data:
+            error = data["error"] or {}
+            last_error = f"{url} : erreur ArcGIS {error}"
+            code = error.get("code") if isinstance(error, dict) else None
+            # Erreur définitive (couche inexistante, requête invalide, droits) : inutile de réessayer
+            if isinstance(code, int) and 400 <= code < 500 and code != 429:
+                raise FeatureServiceError(last_error)
+            continue
+        return data
+    raise FeatureServiceError(f"Échec après {FEATURESERVICE_RETRIES + 1} tentatives — {last_error}")
+
+
+def _is_transfer_limit_exceeded(data):
+    # En f=geojson, ArcGIS place le drapeau dans "properties" ; en f=json, à la racine
+    return bool(data.get("exceededTransferLimit") or (data.get("properties") or {}).get("exceededTransferLimit"))
+
+
 def get_geodf_from_featureservice(feature_layer_url, limit=None):
-    if not limit:
-        limit = 1000
-    all_features = []
+    """Récupère toutes les entités d'une couche de FeatureService ArcGIS (T1.2).
+
+    - la taille de page est lue sur le serveur (maxRecordCount) à chaque appel, pas figée ;
+    - si une page échoue malgré les nouvelles tentatives, elle est redemandée en
+      deux fois plus petit (jusqu'à MIN_PAGE_SIZE) ;
+    - les pages sont triées sur l'objectIdField pour que la pagination soit stable ;
+    - on s'arrête sur exceededTransferLimit (et non sur une page incomplète, que le
+      serveur peut renvoyer même s'il reste des entités) ;
+    - le total récupéré est comparé au nombre annoncé par returnCountOnly : une
+      récupération incomplète lève une erreur au lieu de produire un index tronqué.
+
+    Retourne un DataFrame pandas (colonnes X/Y = lon/lat), ou None si la couche est vide."""
+    layer_url = feature_layer_url.rstrip("/")
+    query_url = layer_url + "/query"
+
+    layer_info = _arcgis_get(layer_url, {"f": "json"})
+    object_id_field = layer_info.get("objectIdField") or "OBJECTID"
+    max_record_count = layer_info.get("maxRecordCount") or 1000
+    page_size = min(limit or max_record_count, max_record_count)
+
+    expected_count = _arcgis_get(query_url, {"where": "1=1", "returnCountOnly": "true", "f": "json"}).get("count")
+    logger.info(f"{layer_url} : {expected_count} entités annoncées, pages de {page_size}")
+
+    if expected_count == 0:
+        return None
+
+    features_by_id = {}
     offset = 0
+    page = 0
 
     while True:
         params = {
             'where': '1=1',  # Condition pour récupérer toutes les entités
             'outFields': '*',  # Récupérer tous les champs
             'f': 'geojson',  # Format GeoJSON
+            'orderByFields': object_id_field,  # Tri stable, indispensable à une pagination fiable
             'resultOffset': offset,  # Offset pour la pagination
-            'resultRecordCount': limit,  # Limite des enregistrements par requête
-            'outSR': 4326 # NB : on demande du WGS84 en sortie pour avoir directement des lon / lat
+            'resultRecordCount': page_size,  # Limite des enregistrements par requête
+            'outSR': 4326  # NB : on demande du WGS84 en sortie pour avoir directement des lon / lat
         }
+        try:
+            data = _arcgis_get(query_url, params)
+        except FeatureServiceError as e:
+            # Repli : une page trop lourde pour le serveur (timeout, erreur) est
+            # redemandée en plus petit, depuis le même offset
+            if page_size <= MIN_PAGE_SIZE:
+                raise
+            page_size = max(MIN_PAGE_SIZE, page_size // 2)
+            logger.warning(f"{layer_url} : échec de la page à l'offset {offset} ({e}), nouvel essai avec des pages de {page_size}")
+            continue
+        features = data.get("features") or []
+        page += 1
 
-        # Effectuer la requête
-        response = requests.get(feature_layer_url.rstrip("/") + "/query", params=params)
+        for feature in features:
+            properties = feature.get("properties") or {}
+            feature_id = feature.get("id", properties.get(object_id_field))
+            # Sans identifiant, on garde l'entité telle quelle (clé unique)
+            features_by_id[feature_id if feature_id is not None else ("noid", len(features_by_id))] = feature
 
-        # Vérifier que la requête a réussi
-        if response.status_code == 200:
-            data = response.json()  # Obtenir les données au format JSON
-            all_features.extend(data['features'])  # Ajouter les résultats à la liste
+        if not features or not _is_transfer_limit_exceeded(data):
+            break
 
-            # Vérifier si moins de résultats que la limite, ce qui signifie que c'est la dernière page
-            if len(data['features']) < limit:
-                break
+        # On avance du nombre d'entités réellement reçues, pas de la taille demandée
+        offset += len(features)
 
-            # Augmenter l'offset pour la prochaine requête
-            offset += limit
-            # break # Temporaire pour DEBUG !
-        else:
-            raise Exception("Erreur lors de la récupération des données :", response.status_code)
+    all_features = list(features_by_id.values())
+    logger.info(f"{layer_url} : {len(all_features)} entités récupérées en {page} page(s)")
 
-    if len(all_features) ==0:
+    if expected_count is not None and len(all_features) < expected_count:
+        raise FeatureServiceError(
+            f"{layer_url} : récupération incomplète, {len(all_features)} entités sur {expected_count} annoncées")
+    if expected_count is not None and len(all_features) > expected_count:
+        logger.warning(f"{layer_url} : {len(all_features)} entités récupérées pour {expected_count} annoncées (couche modifiée pendant la récupération ?)")
+
+    if len(all_features) == 0:
         return None
-    return gpd.GeoDataFrame.from_features(all_features)
+    return features_to_dataframe(all_features)
+
+
+def features_to_dataframe(features):
+    """Convertit des entités GeoJSON ponctuelles en DataFrame pandas : une colonne
+    par propriété, plus X et Y (lon/lat). Remplace geopandas, inutile pour de
+    simples points (T1.4.c). Une géométrie absente ou non ponctuelle donne X/Y vides."""
+    rows = []
+    for feature in features:
+        row = dict(feature.get("properties") or {})
+        geometry = feature.get("geometry") or {}
+        coordinates = geometry.get("coordinates") if geometry.get("type") == "Point" else None
+        row["X"] = coordinates[0] if coordinates else None
+        row["Y"] = coordinates[1] if coordinates else None
+        rows.append(row)
+    return pd.DataFrame(rows)
 
 def get_df_from_xlsx_url(xlsx_url, filepath=None):
     if not filepath:

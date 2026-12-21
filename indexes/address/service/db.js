@@ -1,8 +1,8 @@
 import {createInstance} from '../../../lib/spatial-index/lmdb.js'
-import {ADDRESS_INDEX_MDB_PATH} from '../util/paths.js'
+import {ADDRESS_RUNTIME_MDB_PATH} from '../util/paths.js'
 
 export async function createDatabase() {
-  const dbInstance = createInstance(ADDRESS_INDEX_MDB_PATH, {
+  const dbInstance = createInstance(ADDRESS_RUNTIME_MDB_PATH, {
     geometryType: 'Point',
     readOnly: true,
     cache: true

@@ -1,5 +1,15 @@
 name: "Build and Push Docker on Github"
 
+# Construit et publie les 3 images du Dockerfile multi-cibles (T1.4.e) avec le workflow
+# commun de l'organisation, une image ghcr.io par cible :
+#
+#   cible  | image                          | services
+#   etl    | <dépôt>        (nom historique) | builddata
+#   index  | <dépôt>-index                  | address, poi, cadastre
+#   api    | <dépôt>-api                    | main (API publique), worker batch
+#
+# Tags posés sur chaque image : latest (main uniquement) et le SHA complet du commit.
+
 on:
   push:
     branches:
@@ -7,15 +17,28 @@ on:
     paths-ignore:
       - 'README.md'
       - 'LICENSE'
+  # Construction d'une branche à la demande, pour la tester en qualif avant fusion :
+  # les images ne reçoivent alors que le tag <sha du commit>
+  workflow_dispatch:
 
-permissions:
+permissions: # le workflow appelé exige toutes ces permissions
   packages: write
   contents: read
   id-token: write
   checks: write
   pull-requests: write
 
-jobs:
-  build-push-gcp:
-    uses: gouv-nc-data/github-workflows/.github/workflows/build-push-on-github.yml@main
+concurrency:
+  group: build-push-images-${{ github.ref }}
+  cancel-in-progress: true
 
+jobs:
+  build-push:
+    uses: gouv-nc-data/github-workflows/.github/workflows/build-push-on-github.yml@main
+    with:
+      images: |
+        [
+          {"target": "etl",   "suffix": ""},
+          {"target": "index", "suffix": "-index"},
+          {"target": "api",   "suffix": "-api"}
+        ]

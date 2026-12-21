@@ -8,7 +8,7 @@ import errorHandler from '../../../lib/error-handler.js'
 import {createRtree} from '../../../lib/spatial-index/rtree.js'
 import {batch} from '../../../lib/batch.js'
 
-import {ADDRESS_INDEX_RTREE_PATH, ADDRESS_INDEX_PATH} from '../util/paths.js'
+import {ADDRESS_RUNTIME_RTREE_PATH, ADDRESS_RUNTIME_PATH} from '../util/paths.js'
 
 import {createDatabase} from './db.js'
 import {search} from './search.js'
@@ -20,9 +20,9 @@ const ADDOK_REQUEST_TIMEOUT = process.env.ADDOK_REQUEST_TIMEOUT
 
 export async function createRouter() {
   const db = await createDatabase()
-  const rtreeIndex = await createRtree(ADDRESS_INDEX_RTREE_PATH)
+  const rtreeIndex = await createRtree(ADDRESS_RUNTIME_RTREE_PATH)
   const addokCluster = await createCluster({
-    redisDataDir: ADDRESS_INDEX_PATH,
+    redisDataDir: ADDRESS_RUNTIME_PATH,
     addokConfigModule: path.resolve('./indexes/address/config/addok.conf'),
     requestTimeout: ADDOK_REQUEST_TIMEOUT
   })
