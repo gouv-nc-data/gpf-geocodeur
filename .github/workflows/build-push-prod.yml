@@ -3,8 +3,8 @@ name: Tag Stable Image for production
 # Pose le tag stable sur les 3 images (etl, index, api) construites par
 # build-push-images.yml pour un même commit :
 #   <dépôt>:<commit_sha>        -> <dépôt>:stable
-#   <dépôt>:index-<commit_sha>  -> <dépôt>:index-stable
-#   <dépôt>:api-<commit_sha>    -> <dépôt>:api-stable
+#   <dépôt>-index:<commit_sha>  -> <dépôt>-index:stable
+#   <dépôt>-api:<commit_sha>    -> <dépôt>-api:stable
 # commit_sha : SHA complet d'un commit construit sur main, ou « latest » (par défaut)
 # pour la dernière construction de main.
 
@@ -46,13 +46,13 @@ jobs:
         run: |
           set -euo pipefail
           image="${REGISTRY}/${IMAGE_NAME,,}"
-          prefixes=("" "index-" "api-")
+          suffixes=("" "-index" "-api")
           # Les 3 images sont récupérées avant de poser le moindre tag stable :
           # s'il en manque une, aucune n'est promue (pas de versions mélangées en prod)
-          for prefix in "${prefixes[@]}"; do
-            docker pull "${image}:${prefix}${COMMIT_SHA}"
+          for suffix in "${suffixes[@]}"; do
+            docker pull "${image}${suffix}:${COMMIT_SHA}"
           done
-          for prefix in "${prefixes[@]}"; do
-            docker tag "${image}:${prefix}${COMMIT_SHA}" "${image}:${prefix}stable"
-            docker push "${image}:${prefix}stable"
+          for suffix in "${suffixes[@]}"; do
+            docker tag "${image}${suffix}:${COMMIT_SHA}" "${image}${suffix}:stable"
+            docker push "${image}${suffix}:stable"
           done

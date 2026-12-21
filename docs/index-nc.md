@@ -32,19 +32,19 @@ Version de Node : 24 LTS. Node 26 n'est pas retenu : `jsonwebtoken` (batch async
 
 Sans `--target`, c'est `etl` qui est construite : elle contient tout ce qu'il faut pour lancer n'importe quel service.
 
-La CI (`.github/workflows/build-push-images.yml`) construit et publie les 3 cibles dans le même paquet `ghcr.io/gouv-nc-data/gpf-geocodeur`, distinguées par un préfixe de tag :
+La CI (`.github/workflows/build-push-images.yml`) appelle le workflow commun `gouv-nc-data/github-workflows` (`build-push-on-github.yml`), qui construit les 3 cibles et publie une image `ghcr.io` par cible :
 
 | Cible | Image | Services (`docker-compose-app.yaml`, `docker-compose-job.yaml`) |
 |---|---|---|
-| `etl` | `gpf-geocodeur:<tag>` (nom historique) | `builddata` |
-| `index` | `gpf-geocodeur:index-<tag>` | `address`, `poi`, `cadastre` |
-| `api` | `gpf-geocodeur:api-<tag>` | `main` |
+| `etl` | `gouv-nc-data/gpf-geocodeur` (nom historique) | `builddata` |
+| `index` | `gouv-nc-data/gpf-geocodeur-index` | `address`, `poi`, `cadastre` |
+| `api` | `gouv-nc-data/gpf-geocodeur-api` | `main` |
 
-Tags :
+Tags, identiques sur les 3 images :
 
-- push sur `main` : `latest` et le SHA complet du commit (`latest`, `index-latest`, `api-latest`, `<sha>`, `index-<sha>`, `api-<sha>`) ;
-- lancement manuel du workflow sur une branche (onglet Actions, « Run workflow ») : le nom de la branche (caractères hors `A-Za-z0-9._-` remplacés par `-`) et le SHA. `latest` n'est jamais poussé depuis une branche. Pour tester une branche en qualif, faire pointer les compose sur ces tags, puis les remettre sur `latest` / `index-latest` / `api-latest` après la fusion ;
-- production (`.github/workflows/build-push-prod.yml`, lancement manuel) : pose `stable`, `index-stable` et `api-stable` sur les images d'un même commit (`commit_sha` = SHA complet, ou `latest` par défaut). Les 3 images sont récupérées avant de poser le moindre tag : s'il en manque une, aucune n'est promue.
+- push sur `main` : `latest` et le SHA complet du commit ;
+- lancement manuel du workflow sur une branche (onglet Actions, « Run workflow ») : le SHA complet du commit uniquement. `latest` n'est jamais poussé depuis une branche. Pour tester une branche en qualif, faire pointer les compose sur ce SHA, puis les remettre sur `latest` après la fusion ;
+- production (`.github/workflows/build-push-prod.yml`, lancement manuel) : pose `stable` sur les 3 images d'un même commit (`commit_sha` = SHA complet, ou `latest` par défaut). Les 3 images sont récupérées avant de poser le moindre tag : s'il en manque une, aucune n'est promue.
 
 GitHub ne propose « Run workflow » que pour un workflow déjà présent avec `workflow_dispatch` sur la branche par défaut.
 
