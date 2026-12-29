@@ -129,6 +129,7 @@ Les variables suivantes n'ont en principe pas besoin d'être modifiées. Utilise
 | `DATA_PATH` | Répertoire contenant les données produites ou utilisées | `./data` |
 | `GEOSERVICES_DOWNLOAD_RETRIES` | Nombre de tentatives supplémentaires en cas d’échec pour récupérer un fichier provenant des Géoservices | `1` |
 | `ADDOK_REQUEST_TIMEOUT` | Temps d'attente maximum pour un requête transmise à un noeud addok | `2000` |
+| `ADDOK_CLUSTER_NUM_NODES` | Nombre de processus addok lancés par chaque sous-API (recherches traitées en parallèle). À augmenter avec la limite CPU du conteneur | `1` dans les images `index` et `etl`, sinon le nombre de cœurs de l'hôte |
 
 ## Géoplateforme
 

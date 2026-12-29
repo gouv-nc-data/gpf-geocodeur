@@ -33,6 +33,10 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
   && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
   && ln -s /opt/yarn-v*/bin/yarn /usr/local/bin/yarn \
   && node --version && yarn --version
+# python:slim est livrée sans .pyc pour la bibliothèque standard, et les services ne peuvent
+# pas les écrire (utilisateur non privilégié, PYTHONDONTWRITEBYTECODE) : sans cette étape,
+# chaque processus addok les recompile à chaque démarrage (≈ 3 fois plus de CPU).
+RUN python -m compileall -q "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')"
 # Utilisateur d'exécution (même uid que « node » dans l'image api)
 ARG APP_UID
 ARG APP_GID
@@ -114,6 +118,10 @@ ENV NODE_ENV=production \
   PORT=3000 \
   PATH=/opt/venv/bin:$PATH \
   PYTHONDONTWRITEBYTECODE=1
+# Nombre de processus addok par service. Sans valeur, addok-cluster en lance un par cœur
+# de l'hôte, sans tenir compte de la limite CPU du conteneur : ils dépassent alors le délai
+# de démarrage de 5 s (« Addok node failed to start: timeout »).
+ENV ADDOK_CLUSTER_NUM_NODES=1
 COPY --from=redis /usr/local/bin/redis-server /usr/local/bin/redis-server
 COPY --from=node-deps /app/node_modules ./node_modules
 COPY --from=python-index /opt/venv /opt/venv
